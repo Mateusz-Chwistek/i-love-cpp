@@ -61,7 +61,6 @@
 #undef ILC_UNDEF_NOMINMAX
 #endif
 
-#include <io.h>
 #include <memory>
 #endif
 
@@ -928,11 +927,21 @@ enum class PathType : std::uint8_t {
  */
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
-    const std::wstring path_wide = details::toWideString(path);
+    std::wstring path_wide = details::toWideString(path);
 
     // Covers both an empty path and one that is not valid UTF-8
     if (path_wide.empty()) {
         return PathType::NOT_FOUND;
+    }
+
+    // _wstat64 rejects bare "X:" so its changed to the equivalent "X:." which is accepted
+    const bool is_bare_drive =
+        path_wide.size() == 2 && path_wide[1] == L':' &&
+        ((path_wide[0] >= L'A' && path_wide[0] <= L'Z') ||
+         (path_wide[0] >= L'a' && path_wide[0] <= L'z'));
+
+    if (is_bare_drive) {
+        path_wide += L'.';
     }
 
     WIN32_FIND_DATAW find_data{};
@@ -983,14 +992,24 @@ inline PathType getType(const std::string &path,
     const int stat_result = _wstat64(path_wide.c_str(), &file_info);
 
     if (stat_result < 0) {
-        const int err = errno;
-        if (err == ENOENT) {
-            return PathType::NOT_FOUND;
-        } else if (_waccess(path_wide.c_str(), 0) != 0) {
-            return PathType::PERMISSION_ERROR;
+        //GetFileAttributesW keeps the Win32 error that explains the failure
+        if (GetFileAttributesW(path_wide.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            return PathType::SYSTEM_ERROR;
         }
 
-        return PathType::SYSTEM_ERROR;
+        switch (GetLastError()) {
+        case ERROR_FILE_NOT_FOUND:
+        case ERROR_PATH_NOT_FOUND:
+        case ERROR_INVALID_NAME: // wildcards and invalid characters in name
+        case ERROR_DIRECTORY: // regular file followed by a separator
+        case ERROR_BAD_NETPATH: // UNC host that does not exist
+        case ERROR_BAD_NET_NAME: // UNC share that does not exist
+            return PathType::NOT_FOUND;
+        case ERROR_ACCESS_DENIED:
+            return PathType::PERMISSION_ERROR;
+        default:
+            return PathType::SYSTEM_ERROR;
+        }
     }
 
     switch (file_info.st_mode & S_IFMT) {
