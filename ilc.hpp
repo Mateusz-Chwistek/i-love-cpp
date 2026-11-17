@@ -5,7 +5,7 @@
 // Version: 1.0.0
 // Full docs: https://github.com/Mateusz-Chwistek/i-love-cpp/blob/v1.0.0/DOCS.md
 
-#if !defined(I_LOVE_CPP_HPP)
+#ifndef I_LOVE_CPP_HPP
 #define I_LOVE_CPP_HPP
 
 #define ILC_VERSION_MAJOR 1
@@ -38,26 +38,26 @@
 #include <utility>
 #include <vector>
 
-#if defined(ILC_OS_WINDOWS)
+#ifdef ILC_OS_WINDOWS
 // Stop windows.h from defining the min/max macros.
-#if !defined(WIN32_LEAN_AND_MEAN)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #define ILC_UNDEF_WIN32_LEAN_AND_MEAN
 #endif
 
-#if !defined(NOMINMAX)
+#ifndef NOMINMAX
 #define NOMINMAX
 #define ILC_UNDEF_NOMINMAX
 #endif
 
 #include <windows.h>
 
-#if defined(ILC_UNDEF_WIN32_LEAN_AND_MEAN)
+#ifdef ILC_UNDEF_WIN32_LEAN_AND_MEAN
 #undef WIN32_LEAN_AND_MEAN
 #undef ILC_UNDEF_WIN32_LEAN_AND_MEAN
 #endif
 
-#if defined(ILC_UNDEF_NOMINMAX)
+#ifdef ILC_UNDEF_NOMINMAX
 #undef NOMINMAX
 #undef ILC_UNDEF_NOMINMAX
 #endif
@@ -283,7 +283,7 @@ inline std::size_t cappedReserveSize(std::size_t base_length,
         return max_size;
     }
 
-    return base_length + occurrences * delta;
+    return base_length + (occurrences * delta);
 }
 
 /**
@@ -361,7 +361,7 @@ inline std::string buildReplaced(const std::string &text,
     return result;
 }
 
-#if defined(ILC_OS_WINDOWS)
+#ifdef ILC_OS_WINDOWS
 /**
  * @brief Converts a UTF-8 encoded string to a wide (UTF-16) string.
  *
@@ -966,7 +966,8 @@ enum class PathType : std::uint8_t {
     PERMISSION_ERROR ///< Access denied (insufficient permissions).
 };
 
-#if defined(ILC_OS_WINDOWS)
+#ifdef ILC_OS_WINDOWS
+
 /**
  * @brief Retrieves the file system path type.
  *
@@ -1041,11 +1042,11 @@ inline PathType getType(const std::string &path,
         return getType(target_path, true);
     }
 
-    struct _stat64 file_info {};
+    struct _stat64 file_info{};
     const int stat_result = _wstat64(path_wide.c_str(), &file_info);
 
     if (stat_result < 0) {
-        //GetFileAttributesW keeps the Win32 error that explains the failure
+        // GetFileAttributesW keeps the Win32 error that explains the failure
         if (GetFileAttributesW(path_wide.c_str()) != INVALID_FILE_ATTRIBUTES) {
             return PathType::SYSTEM_ERROR;
         }
@@ -1054,8 +1055,8 @@ inline PathType getType(const std::string &path,
         case ERROR_FILE_NOT_FOUND:
         case ERROR_PATH_NOT_FOUND:
         case ERROR_INVALID_NAME: // wildcards and invalid characters in name
-        case ERROR_DIRECTORY: // regular file followed by a separator
-        case ERROR_BAD_NETPATH: // UNC host that does not exist
+        case ERROR_DIRECTORY:    // regular file followed by a separator
+        case ERROR_BAD_NETPATH:  // UNC host that does not exist
         case ERROR_BAD_NET_NAME: // UNC share that does not exist
             return PathType::NOT_FOUND;
         case ERROR_ACCESS_DENIED:
@@ -1093,7 +1094,7 @@ inline PathType getType(const std::string &path,
 
 #endif
 
-#if defined(ILC_OS_LINUX)
+#ifdef ILC_OS_LINUX
 
 /**
  * @brief Retrieves the file system path type.
@@ -1109,7 +1110,7 @@ inline PathType getType(const std::string &path,
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
-    struct stat file_info {};
+    struct stat file_info{};
 
     // Use stat() to follow symlinks, lstat() to check the link itself
     const int stat_result = follow_symlink ? ::stat(path.c_str(), &file_info)
@@ -1154,7 +1155,7 @@ inline PathType getType(const std::string &path,
     }
 
 // Determine specific file type from the stat mode
-#if defined(S_ISLNK)
+#ifdef S_ISLNK
     if (S_ISLNK(file_info.st_mode)) {
         return PathType::SYMLINK;
     }
@@ -1176,7 +1177,7 @@ inline PathType getType(const std::string &path,
         return PathType::PIPE;
     }
 
-#if defined(S_ISSOCK)
+#ifdef S_ISSOCK
     if (S_ISSOCK(file_info.st_mode)) {
         return PathType::SOCKET;
     }
