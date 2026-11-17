@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -412,6 +413,58 @@ inline std::string toNormalString(const std::wstring &wstr) {
                         nullptr, nullptr);
 
     return result;
+}
+
+/**
+ * @brief Converts a path to the absolute, extended-length form that Win32
+ *        accepts past MAX_PATH.
+ *
+ * @param path The path to convert (UTF-16).
+ * @return The normalized absolute path with a \\?\ or \\?\UNC\ prefix; a
+ * device path or one that is already extended comes back normalized but
+ * without a prefix; empty when the path could not be normalized.
+ */
+inline std::wstring toExtendedPath(const std::wstring &path) {
+    /* GetFullPathNameW applies the normalization of any plain Win32 call
+        (relative paths, "." and "..", "/" and trailing dots and spaces), so
+        the prefix added afterwards only lifts the MAX_PATH limit */
+    const DWORD required_size =
+        GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
+
+    if (required_size == 0) {
+        return {};
+    }
+
+    std::wstring full_path(required_size, L'\0');
+    const DWORD length =
+        GetFullPathNameW(path.c_str(), required_size, &full_path[0], nullptr);
+
+    // A result that no longer fits means the working directory changed
+    if (length == 0 || length >= required_size) {
+        return {};
+    }
+
+    full_path.resize(length);
+
+    static const std::wstring long_path_prefix = L"\\\\?\\";
+    static const std::wstring unc_path_prefix = L"\\\\?\\UNC\\";
+    static const std::wstring device_prefix = L"\\\\.\\";
+
+    if (full_path.size() >= 3 && full_path[1] == L':' &&
+        full_path[2] == L'\\') {
+        return long_path_prefix + full_path;
+    }
+
+    // "\\server\share\...", but not a device "\\.\" or an extended "\\?\" path
+    const bool is_unc = full_path.compare(0, 2, L"\\\\") == 0 &&
+                        full_path.compare(0, 4, device_prefix) != 0 &&
+                        full_path.compare(0, 4, long_path_prefix) != 0;
+
+    if (is_unc) {
+        return unc_path_prefix + full_path.substr(2);
+    }
+
+    return full_path;
 }
 
 /**
@@ -927,21 +980,20 @@ enum class PathType : std::uint8_t {
  */
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
-    std::wstring path_wide = details::toWideString(path);
+    const std::wstring input_wide = details::toWideString(path);
 
     // Covers both an empty path and one that is not valid UTF-8
-    if (path_wide.empty()) {
+    if (input_wide.empty()) {
         return PathType::NOT_FOUND;
     }
 
-    // _wstat64 rejects bare "X:" so its changed to the equivalent "X:." which is accepted
-    const bool is_bare_drive =
-        path_wide.size() == 2 && path_wide[1] == L':' &&
-        ((path_wide[0] >= L'A' && path_wide[0] <= L'Z') ||
-         (path_wide[0] >= L'a' && path_wide[0] <= L'z'));
+    /* Without the extended form every call below fails past MAX_PATH with
+        ERROR_PATH_NOT_FOUND, even for a path that exists. It also turns a bare
+        "X:" into the current directory on X, a form _wstat64 rejects */
+    const std::wstring path_wide = details::toExtendedPath(input_wide);
 
-    if (is_bare_drive) {
-        path_wide += L'.';
+    if (path_wide.empty()) {
+        return PathType::SYSTEM_ERROR;
     }
 
     WIN32_FIND_DATAW find_data{};
@@ -972,8 +1024,8 @@ inline PathType getType(const std::string &path,
         return PathType::SYMLINK;
     } else if (is_symlink) {
         DWORD resolve_error = ERROR_SUCCESS;
-        const std::string target_path =
-            details::getResolvedTargetPath(path, &resolve_error);
+        const std::string target_path = details::getResolvedTargetPath(
+            details::toNormalString(path_wide), &resolve_error);
         if (isNullOrEmpty(&target_path)) {
             /* Windows reports a link that loops as ERROR_CANT_RESOLVE_FILENAME
                 and one whose target is gone as ERROR_FILE_NOT_FOUND, for both
@@ -1056,7 +1108,14 @@ inline PathType getType(const std::string &path,
         if (err == ELOOP) {
             return PathType::SYMLINK_LOOP;
         }
-        if (err != ENOENT && err != ENOTDIR) {
+
+        /* Below PATH_MAX, ENAMETOOLONG can only mean a component longer than
+            the file system allows, and no such name can exist. A longer path
+            may exist and simply cannot be resolved in one call */
+        const bool is_impossible_name =
+            err == ENAMETOOLONG && path.size() < PATH_MAX;
+
+        if (err != ENOENT && err != ENOTDIR && !is_impossible_name) {
             if (err == EACCES || err == EPERM) {
                 return PathType::PERMISSION_ERROR;
             }
