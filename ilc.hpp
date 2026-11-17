@@ -998,9 +998,10 @@ inline PathType getType(const std::string &path,
 
     WIN32_FIND_DATAW find_data{};
     const HANDLE find_handle = FindFirstFileW(path_wide.c_str(), &find_data);
+    const bool is_listed = find_handle != INVALID_HANDLE_VALUE;
     bool is_symlink = false;
 
-    if (find_handle != INVALID_HANDLE_VALUE) {
+    if (is_listed) {
         FindClose(find_handle);
 
         if ((find_data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
@@ -1059,6 +1060,18 @@ inline PathType getType(const std::string &path,
             return PathType::NOT_FOUND;
         case ERROR_ACCESS_DENIED:
             return PathType::PERMISSION_ERROR;
+        case ERROR_SHARING_VIOLATION: {
+            /* Paging and dump files cannot be opened at all, not even for their
+                attributes, but the directory entry FindFirstFileW read above
+                still describes them */
+            if (!is_listed) {
+                return PathType::SYSTEM_ERROR;
+            }
+
+            const bool is_directory =
+                (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            return is_directory ? PathType::DIRECTORY : PathType::FILE;
+        }
         default:
             return PathType::SYSTEM_ERROR;
         }
