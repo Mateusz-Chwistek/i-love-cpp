@@ -1023,10 +1023,12 @@ enum class PathType : std::uint8_t {
  * @brief Retrieves the file system path type.
  *
  * @param path The file system path to check (UTF-8 encoded).
- * @param follow_symlink If true, resolves symbolic links and junctions to the
- * target's type, which is also when PathType::BROKEN_SYMLINK and
- * PathType::SYMLINK_LOOP can be returned. If false, every link is reported as
- * PathType::SYMLINK or PathType::JUNCTION.
+ * @param follow_symlink If true, resolves a symbolic link or junction at the
+ * end of the path to the target's type, which is also when
+ * PathType::BROKEN_SYMLINK can be returned. If false, such a link is reported
+ * as PathType::SYMLINK or PathType::JUNCTION. Links earlier in the path are
+ * always resolved, so PathType::SYMLINK_LOOP comes with true for a loop at the
+ * end of the path, and with either value for a loop earlier in it.
  * @return PathType representing the type of the path or the specific error
  * encountered. A path containing a NUL byte gives PathType::SYSTEM_ERROR,
  * because the system would silently cut it short at that byte.
@@ -1157,10 +1159,12 @@ inline PathType getType(const std::string &path,
  * @brief Retrieves the file system path type.
  *
  * @param path The file system path to check.
- * @param follow_symlink If true, resolves symlinks to the target's type,
- * which is also when PathType::BROKEN_SYMLINK and PathType::SYMLINK_LOOP can
- * be returned. If false, every symbolic link is reported as
- * PathType::SYMLINK.
+ * @param follow_symlink If true, resolves a symbolic link at the end of the
+ * path to the target's type, which is also when PathType::BROKEN_SYMLINK can
+ * be returned. If false, such a link is reported as PathType::SYMLINK. Links
+ * earlier in the path are always resolved, so PathType::SYMLINK_LOOP comes
+ * with true for a loop at the end of the path, and with either value for a
+ * loop earlier in it.
  * @return PathType representing the type of the path or the specific error
  * encountered. A path containing a NUL byte gives PathType::SYSTEM_ERROR,
  * because the system would silently cut it short at that byte.
