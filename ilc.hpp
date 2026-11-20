@@ -386,6 +386,55 @@ inline std::string buildReplaced(const std::string &text,
     return result;
 }
 
+/**
+ * @brief Replaces every occurrence of a substring with a shorter one inside
+ *        the text's own buffer, without allocating.
+ *
+ * @param text Text to modify in place, keeps its buffer and capacity.
+ * @param old_substr Substring to replace; must be non-empty.
+ * @param new_substr Replacement, shorter than old_substr.
+ * @param first_match Pointer to the first occurrence of old_substr inside
+ * text; must not be null.
+ */
+inline void replaceShorter(std::string &text, const std::string &old_substr,
+                           const std::string &new_substr,
+                           const char *first_match) {
+    /* &text[0] instead of text.data(), which only returns a writable pointer
+        from C++17 on */
+    char *const data = &text[0]; // NOLINT(readability-container-data-pointer)
+    const std::size_t length = text.size();
+    const std::size_t old_sub_len = old_substr.size();
+    const std::size_t new_sub_len = new_substr.size();
+
+    /* The result is never longer than what has been read so far, so writing
+        never overtakes reading and the part still to be searched stays intact
+     */
+    std::size_t read_pos = 0;
+    std::size_t write_pos = 0;
+    const char *found = first_match;
+
+    while (found != nullptr) {
+        const std::size_t match_pos = static_cast<std::size_t>(found - data);
+        std::char_traits<char>::move(data + write_pos, data + read_pos,
+                                     match_pos - read_pos);
+        write_pos += match_pos - read_pos;
+        std::char_traits<char>::move(data + write_pos, new_substr.data(),
+                                     new_sub_len);
+        write_pos += new_sub_len;
+        read_pos = match_pos + old_sub_len;
+
+        found = memFind(data + read_pos, length - read_pos, old_substr.data(),
+                        old_sub_len);
+    }
+
+    /* Move the text after the last match into place, then drop the leftover
+        bytes of the old text */
+    std::char_traits<char>::move(data + write_pos, data + read_pos,
+                                 length - read_pos);
+    write_pos += length - read_pos;
+    text.resize(write_pos);
+}
+
 #ifdef ILC_OS_WINDOWS
 /**
  * @brief Converts a UTF-8 encoded string to a wide (UTF-16) string.
@@ -800,9 +849,10 @@ inline void rtrim(std::string &text) {
  * @param text String to modify.
  * @param old_substr Substring to search for. Must be non-empty to have any
  * effect.
- * @param new_substr Replacement substring.
+ * @param new_substr Replacement substring. One that is not longer than
+ * old_substr is written into the text's own buffer, without allocating.
  * @throws std::bad_alloc If allocation fails, or std::length_error if the
- * result would exceed max_size().
+ * result would exceed max_size(); only a longer replacement allocates.
  */
 inline void replaceAll(std::string &text, const std::string &old_substr,
                        const std::string &new_substr) {
@@ -820,30 +870,28 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
         return;
     }
 
-    /* Only a longer replacement can make the text grow, so for a shorter one
-        the current length is already an upper bound on the result */
-    std::size_t reserve_size = text_length;
+    // Capacity for a longer replacement; a shorter one stays in the text
+    std::size_t reserve_size = 0;
 
     /* Both paths have to locate the first occurrence to know whether there is
         anything to do */
     const char *first_match = nullptr;
 
-    if (text_length >= 4096) {
+    if (text_length >= 4096 && new_sub_len > old_sub_len) {
         /* Large text path: one counting pass buys an exact capacity, which
-            beats letting a long result reallocate several times while growing
-         */
+            beats letting a long result reallocate several times while growing.
+            A shorter replacement needs no capacity, so it skips the count */
         const std::size_t occurrences =
             details::countOccurrences(text, old_substr, &first_match);
 
         if (occurrences == 0) {
             return;
         }
-        if (new_sub_len > old_sub_len) {
-            reserve_size = details::cappedReserveSize(
-                text_length, occurrences, new_sub_len - old_sub_len);
-        }
+        reserve_size = details::cappedReserveSize(text_length, occurrences,
+                                                  new_sub_len - old_sub_len);
     } else {
-        // Small text path: skip counting, reserve with 50% overhead instead
+        /* Small text or shorter replacement: skip counting; a growing small
+            text reserves with 50% overhead instead */
         first_match = details::memFind(text.data(), text_length,
                                        old_substr.data(), old_sub_len);
 
@@ -854,6 +902,12 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
             reserve_size =
                 details::cappedReserveSize(text_length, 1, text_length / 2);
         }
+    }
+
+    // A shorter replacement always fits in the text's own buffer
+    if (new_sub_len < old_sub_len) {
+        details::replaceShorter(text, old_substr, new_substr, first_match);
+        return;
     }
 
     std::string result = details::buildReplaced(text, old_substr, new_substr,
