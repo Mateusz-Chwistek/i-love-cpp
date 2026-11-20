@@ -177,6 +177,11 @@ inline void joinImpl(const std::string &separator, const std::string &result) {
     (void)result;
 }
 
+// Declared ahead so that the std::string overload below can recurse into it
+template <typename... Args, EnableIfConvertibleToString<Args...> = 0>
+inline void joinImpl(const std::string &separator, std::string &result,
+                     const char *text, const Args &...rest);
+
 /**
  * @brief Recursively joins text elements into result, separated by separator.
  *        Empty strings are skipped.
@@ -191,6 +196,26 @@ template <typename... Args, EnableIfConvertibleToString<Args...> = 0>
 inline void joinImpl(const std::string &separator, std::string &result,
                      const std::string &text, const Args &...rest) {
     joinImplAppend(separator, result, text);
+    joinImpl(separator, result, rest...);
+}
+
+/**
+ * @brief Recursively joins text elements into result, separated by separator.
+ *        A null pointer is skipped like an empty string.
+ *
+ * @tparam Args Types convertible to std::string.
+ * @param separator Delimiter inserted between non-empty elements.
+ * @param result Accumulator string to append to.
+ * @param text Current text element to process; may be null.
+ * @param rest Remaining text elements.
+ */
+template <typename... Args, EnableIfConvertibleToString<Args...>>
+inline void joinImpl(const std::string &separator, std::string &result,
+                     const char *text, const Args &...rest) {
+    // Converting a null pointer to std::string is undefined behaviour
+    if (text != nullptr) {
+        joinImplAppend(separator, result, text);
+    }
     joinImpl(separator, result, rest...);
 }
 
@@ -931,22 +956,29 @@ inline bool isNullOrWhiteSpace(const char *text) {
 
 /**
  * @brief Appends text elements to an existing string, separated by separator.
- *        Empty elements are skipped.
+ *        Empty elements and null pointers are skipped.
  *
  * @tparam Args Types convertible to std::string.
  * @param text1 String to append to.
  * @param separator Delimiter inserted between non-empty elements.
  * @param texts Text elements to join; with none, @p text1 is left unchanged.
+ * @throw std::invalid_argument If @p separator is the same object as @p text1;
+ * @p text1 is then left unchanged.
  */
 template <typename... Args, details::EnableIfConvertibleToString<Args...> = 0>
 inline void join(std::string &text1, const std::string &separator,
                  Args... texts) {
+    if (&text1 == &separator) {
+        // The separator would grow with every element appended to text1
+        throw std::invalid_argument(
+            "ilc::join: the separator must not be the target string itself");
+    }
     details::joinImpl(separator, text1, texts...);
 }
 
 /**
  * @brief Creates a new string by joining text elements with a separator.
- *        Empty elements are skipped.
+ *        Empty elements and null pointers are skipped.
  *
  * @tparam Args Types convertible to std::string.
  * @param separator Delimiter inserted between non-empty elements.
