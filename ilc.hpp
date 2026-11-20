@@ -520,6 +520,12 @@ inline std::string getResolvedTargetPath(const std::string &path,
         return {};
     }
 
+    // A result that no longer fits means the path grew between the two calls
+    if (actual_size >= buffer.size()) {
+        *error_out = ERROR_INSUFFICIENT_BUFFER;
+        return {};
+    }
+
     std::wstring resolved_path(buffer.data(), actual_size);
 
     /* Strip extended-length prefixes so the path works with _stat64.
