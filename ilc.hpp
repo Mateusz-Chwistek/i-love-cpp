@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mateusz-Chwistek
 //
-// Version: 1.0.0
-// Full docs: https://github.com/Mateusz-Chwistek/i-love-cpp/blob/v1.0.0/DOCS.md
+// Version: 1.1.0
+// Full docs: https://github.com/Mateusz-Chwistek/i-love-cpp/blob/v1.1.0/DOCS.md
 
 #ifndef I_LOVE_CPP_HPP
 #define I_LOVE_CPP_HPP
 
 #define ILC_VERSION_MAJOR 1
-#define ILC_VERSION_MINOR 0
+#define ILC_VERSION_MINOR 1
 #define ILC_VERSION_PATCH 0
 
 // Single number for easy comparison, e.g. #if ILC_VERSION >= 10200
@@ -126,7 +126,7 @@ using EnableIfConvertibleToString =
  * @param max_val Reference to the upper bound value.
  */
 template <typename T, EnableIfArithmetic<T> = 0>
-inline void fixMinMax(T &min_val, T &max_val) {
+inline void fixMinMax(T &min_val, T &max_val) noexcept {
     if (max_val < min_val) {
         std::swap(min_val, max_val);
     }
@@ -141,7 +141,7 @@ inline void fixMinMax(T &min_val, T &max_val) {
  */
 template <typename T>
 inline typename std::enable_if<std::is_floating_point<T>::value, bool>::type
-isNan(T value) {
+isNan(T value) noexcept {
     return std::isnan(value);
 }
 
@@ -159,7 +159,7 @@ template <typename T>
 inline typename std::enable_if<std::is_arithmetic<T>::value &&
                                    !std::is_floating_point<T>::value,
                                bool>::type
-isNan(T value) {
+isNan(T value) noexcept {
     (void)value;
     return false;
 }
@@ -171,7 +171,7 @@ isNan(T value) {
  * @param character Character to check.
  * @return True if the character is ASCII whitespace; otherwise false.
  */
-inline bool isAsciiSpace(char character) {
+inline bool isAsciiSpace(char character) noexcept {
     return character == ' ' || character == '\n' || character == '\r' ||
            character == '\t' || character == '\v' || character == '\f';
 }
@@ -202,7 +202,8 @@ inline void joinImplAppend(const std::string &separator, std::string &result,
  * @param result Accumulator string; left unchanged.
  */
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-inline void joinImpl(const std::string &separator, const std::string &result) {
+inline void joinImpl(const std::string &separator,
+                     const std::string &result) noexcept {
     /* Both parameters are needed only to match the recursive call's shape.
         Casting to void marks them as deliberately unused, which silences
         -Wunused-parameter */
@@ -263,7 +264,8 @@ inline void joinImpl(const std::string &separator, std::string &result,
  * none.
  */
 inline const char *memFind(const char *haystack, std::size_t haystack_len,
-                           const char *needle, std::size_t needle_len) {
+                           const char *needle,
+                           std::size_t needle_len) noexcept {
     if (needle_len > haystack_len) {
         return nullptr;
     }
@@ -297,9 +299,9 @@ inline const char *memFind(const char *haystack, std::size_t haystack_len,
  * set to nullptr when there is none.
  * @return Number of non-overlapping occurrences.
  */
-inline std::size_t countOccurrences(const std::string &text,
-                                    const std::string &pattern,
-                                    const char **first_match_out = nullptr) {
+inline std::size_t
+countOccurrences(const std::string &text, const std::string &pattern,
+                 const char **first_match_out = nullptr) noexcept {
     const char *const end = text.data() + text.size();
     const char *scan =
         memFind(text.data(), text.size(), pattern.data(), pattern.size());
@@ -334,7 +336,7 @@ inline std::size_t countOccurrences(const std::string &text,
  */
 inline std::size_t cappedReserveSize(std::size_t base_length,
                                      std::size_t occurrences,
-                                     std::size_t delta) {
+                                     std::size_t delta) noexcept {
     const std::size_t max_size = std::string().max_size();
 
     if (delta > (max_size - base_length) / occurrences) {
@@ -353,7 +355,7 @@ inline std::size_t cappedReserveSize(std::size_t base_length,
  * @param new_substr Replacement, exactly as long as old_substr.
  */
 inline void replaceSameLength(std::string &text, const std::string &old_substr,
-                              const std::string &new_substr) {
+                              const std::string &new_substr) noexcept {
     /* &text[0] instead of text.data(), which only returns a writable pointer
         from C++17 on */
     char *const data = &text[0]; // NOLINT(readability-container-data-pointer)
@@ -431,7 +433,7 @@ inline std::string buildReplaced(const std::string &text,
  */
 inline void replaceShorter(std::string &text, const std::string &old_substr,
                            const std::string &new_substr,
-                           const char *first_match) {
+                           const char *first_match) noexcept {
     /* &text[0] instead of text.data(), which only returns a writable pointer
         from C++17 on */
     char *const data = &text[0]; // NOLINT(readability-container-data-pointer)
@@ -760,7 +762,7 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
  * @return value restricted to [min_val, max_val].
  */
 template <typename T, details::EnableIfArithmetic<T> = 0>
-inline T clamp(T value, T min_val, T max_val) {
+inline T clamp(T value, T min_val, T max_val) noexcept {
     /* A NaN bound carries no ordering, so neither a range nor the endpoint
         swap below can be formed from it. Handing the value back keeps the
         result independent of the side the NaN arrived on */
@@ -791,7 +793,7 @@ inline T clamp(T value, T min_val, T max_val) {
  * @return true if value is in range (inclusive), false otherwise.
  */
 template <typename T, details::EnableIfArithmetic<T> = 0>
-inline bool isInRange(T value, T min_val, T max_val) {
+inline bool isInRange(T value, T min_val, T max_val) noexcept {
     details::fixMinMax(min_val, max_val);
     return value >= min_val && value <= max_val;
 }
@@ -801,7 +803,7 @@ inline bool isInRange(T value, T min_val, T max_val) {
  *
  * @param text String to be trimmed.
  */
-inline void trim(std::string &text) {
+inline void trim(std::string &text) noexcept {
 
     std::size_t start_index = 0;
 
@@ -835,7 +837,7 @@ inline void trim(std::string &text) {
  *
  * @param text String to be trimmed.
  */
-inline void ltrim(std::string &text) {
+inline void ltrim(std::string &text) noexcept {
 
     std::size_t start_index = 0;
 
@@ -859,7 +861,7 @@ inline void ltrim(std::string &text) {
  *
  * @param text String to be trimmed.
  */
-inline void rtrim(std::string &text) {
+inline void rtrim(std::string &text) noexcept {
     std::size_t end_index = text.size();
 
     // Find the last non-whitespace character from the end
@@ -958,7 +960,7 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
  * @return True if the pointer is null or the string holds no bytes; otherwise
  * false.
  */
-inline bool isNullOrEmpty(const std::string *text) {
+inline bool isNullOrEmpty(const std::string *text) noexcept {
     return text == nullptr || text->empty();
 }
 
@@ -968,7 +970,7 @@ inline bool isNullOrEmpty(const std::string *text) {
  * @param text Null-terminated string to check.
  * @return True if the pointer is null or the string is empty; otherwise false.
  */
-inline bool isNullOrEmpty(const char *text) {
+inline bool isNullOrEmpty(const char *text) noexcept {
     return text == nullptr || text[0] == '\0';
 }
 
@@ -981,7 +983,7 @@ inline bool isNullOrEmpty(const char *text) {
  * @return True if the pointer is null, the buffer holds no bytes, or the
  * string is empty; otherwise false.
  */
-inline bool isNullOrEmpty(const char *text, std::size_t buffer_size) {
+inline bool isNullOrEmpty(const char *text, std::size_t buffer_size) noexcept {
     return text == nullptr || buffer_size < 1 || text[0] == '\0';
 }
 
@@ -993,7 +995,7 @@ inline bool isNullOrEmpty(const char *text, std::size_t buffer_size) {
  * @return True if the pointer is null or every byte the string holds is ASCII
  * whitespace; otherwise false.
  */
-inline bool isNullOrWhiteSpace(const std::string *text) {
+inline bool isNullOrWhiteSpace(const std::string *text) noexcept {
     return text == nullptr ||
            std::all_of(text->begin(), text->end(),
                        [](char ch) { return details::isAsciiSpace(ch); });
@@ -1008,7 +1010,8 @@ inline bool isNullOrWhiteSpace(const std::string *text) {
  * @return True if the pointer is null, the buffer holds no bytes, or every
  * character examined is ASCII whitespace; otherwise false.
  */
-inline bool isNullOrWhiteSpace(const char *text, std::size_t buffer_size) {
+inline bool isNullOrWhiteSpace(const char *text,
+                               std::size_t buffer_size) noexcept {
     if (isNullOrEmpty(text, buffer_size)) {
         return true;
     }
@@ -1033,7 +1036,7 @@ inline bool isNullOrWhiteSpace(const char *text, std::size_t buffer_size) {
  * @return True if the pointer is null or every character before the
  * terminator is ASCII whitespace; otherwise false.
  */
-inline bool isNullOrWhiteSpace(const char *text) {
+inline bool isNullOrWhiteSpace(const char *text) noexcept {
     if (text == nullptr) {
         return true;
     }
@@ -1361,22 +1364,33 @@ inline bool exists(const std::string &path, const bool follow_symlink = false) {
     const std::string context = "Cannot check \"" + path + "\"";
 
     switch (type) {
-    case PathType::NOT_FOUND:
-    case PathType::BROKEN_SYMLINK:
-        return false;
-    case PathType::PERMISSION_ERROR:
-        throw std::system_error(
-            std::make_error_code(std::errc::permission_denied), context);
-    case PathType::SYMLINK_LOOP:
-        throw std::system_error(
-            std::make_error_code(std::errc::too_many_symbolic_link_levels),
-            context);
-    case PathType::SYSTEM_ERROR:
-        throw std::system_error(std::make_error_code(std::errc::io_error),
-                                context);
-    default:
-        return true;
+        case PathType::FILE:
+        case PathType::DIRECTORY:
+        case PathType::SYMLINK:
+        case PathType::JUNCTION:
+        case PathType::CHAR_DEVICE:
+        case PathType::BLOCK_DEVICE:
+        case PathType::PIPE:
+        case PathType::SOCKET:
+        case PathType::OTHER:
+            return true;
+        case PathType::NOT_FOUND:
+        case PathType::BROKEN_SYMLINK:
+            return false;
+        case PathType::PERMISSION_ERROR:
+            throw std::system_error(
+                std::make_error_code(std::errc::permission_denied), context);
+        case PathType::SYMLINK_LOOP:
+            throw std::system_error(
+                std::make_error_code(std::errc::too_many_symbolic_link_levels),
+                context);
+        case PathType::SYSTEM_ERROR:
+            throw std::system_error(std::make_error_code(std::errc::io_error),
+                                    context);
     }
+
+    // Keeps compilers from warning about a missing return
+    return false;
 }
 
 } // namespace files
