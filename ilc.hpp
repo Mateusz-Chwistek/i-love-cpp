@@ -581,10 +581,22 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
             picked arbitrarily. +1 avoids the 0-capacity case for short strings
             (e.g. 5/7 = 0) */
         result.reserve((text_length / 7) + 1);
-    } else {
+    } else if (allow_empty) {
         result.reserve(static_cast<std::size_t>(
                            std::count(text.begin(), text.end(), delimiter)) +
                        1);
+    } else {
+        /* Skipped empty tokens would make a delimiter count too big, so count
+            the tokens themselves: each one starts where a non-delimiter
+            follows the beginning of the text or a delimiter */
+        std::size_t token_count = data[0] != delimiter ? 1 : 0;
+        for (std::size_t index = 1; index < text_length; ++index) {
+            // Bitwise & keeps the loop free of branches, so it vectorizes
+            token_count +=
+                static_cast<std::size_t>(data[index] != delimiter) &
+                static_cast<std::size_t>(data[index - 1] == delimiter);
+        }
+        result.reserve(token_count);
     }
 
     if (allow_empty) {
@@ -627,6 +639,7 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
         }
     }
 
+    result.shrink_to_fit();
     return result;
 }
 
