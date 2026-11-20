@@ -34,6 +34,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -129,6 +130,38 @@ inline void fixMinMax(T &min_val, T &max_val) {
     if (max_val < min_val) {
         std::swap(min_val, max_val);
     }
+}
+
+/**
+ * @brief Checks whether a floating-point value is NaN.
+ *
+ * @tparam T Floating-point type.
+ * @param value Value to check.
+ * @return True if value is NaN; otherwise false.
+ */
+template <typename T>
+inline typename std::enable_if<std::is_floating_point<T>::value, bool>::type
+isNan(T value) {
+    return std::isnan(value);
+}
+
+/**
+ * @brief Reports any value of a type without NaN, such as an integer, bool or
+ *        char, as not NaN.
+ *
+ * @tparam T Arithmetic type that is not floating-point.
+ * @param value Value to check; unused.
+ * @return Always false.
+ */
+// Older MSVC finds std::isnan ambiguous for integers (C2668), so it never sees
+// one here
+template <typename T>
+inline typename std::enable_if<std::is_arithmetic<T>::value &&
+                                   !std::is_floating_point<T>::value,
+                               bool>::type
+isNan(T value) {
+    (void)value;
+    return false;
 }
 
 /**
@@ -731,7 +764,7 @@ inline T clamp(T value, T min_val, T max_val) {
     /* A NaN bound carries no ordering, so neither a range nor the endpoint
         swap below can be formed from it. Handing the value back keeps the
         result independent of the side the NaN arrived on */
-    if (std::isnan(min_val) || std::isnan(max_val)) {
+    if (details::isNan(min_val) || details::isNan(max_val)) {
         return value;
     }
 
@@ -1191,14 +1224,16 @@ inline PathType getType(const std::string &path,
         }
     }
 
-    switch (file_info.st_mode & S_IFMT) {
-    case S_IFREG:
+    // MSVC has no S_IFIFO, while the CRT names with an underscore exist in
+    // both MSVC and MinGW
+    switch (file_info.st_mode & _S_IFMT) {
+    case _S_IFREG:
         return PathType::FILE;
-    case S_IFDIR:
+    case _S_IFDIR:
         return PathType::DIRECTORY;
-    case S_IFIFO:
+    case _S_IFIFO:
         return PathType::PIPE;
-    case S_IFCHR:
+    case _S_IFCHR:
         return PathType::CHAR_DEVICE;
     default:
         return PathType::OTHER;
@@ -1315,25 +1350,30 @@ inline PathType getType(const std::string &path,
  * @param follow_symlink If true, the check applies to the symlink target; if
  * false, to the link itself.
  * @return true if the path exists, false if it is not found.
- * @throw std::runtime_error If the check itself could not be completed. The
- * message carries the path and the reason.
+ * @throw std::system_error If the check itself could not be completed, with
+ * std::errc::permission_denied for denied access,
+ * std::errc::too_many_symbolic_link_levels for a link loop and
+ * std::errc::io_error for any other failure. It derives from
+ * std::runtime_error. The message carries the path and the reason.
  */
 inline bool exists(const std::string &path, const bool follow_symlink = false) {
     const PathType type = getType(path, follow_symlink);
+    const std::string context = "Cannot check \"" + path + "\"";
 
     switch (type) {
     case PathType::NOT_FOUND:
     case PathType::BROKEN_SYMLINK:
         return false;
     case PathType::PERMISSION_ERROR:
-        throw std::runtime_error("Cannot check \"" + path +
-                                 "\": permission denied");
+        throw std::system_error(
+            std::make_error_code(std::errc::permission_denied), context);
     case PathType::SYMLINK_LOOP:
-        throw std::runtime_error("Cannot check \"" + path +
-                                 "\": symbolic link loop");
+        throw std::system_error(
+            std::make_error_code(std::errc::too_many_symbolic_link_levels),
+            context);
     case PathType::SYSTEM_ERROR:
-        throw std::runtime_error("Cannot check \"" + path +
-                                 "\": file system error");
+        throw std::system_error(std::make_error_code(std::errc::io_error),
+                                context);
     default:
         return true;
     }
