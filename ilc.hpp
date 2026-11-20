@@ -977,10 +977,16 @@ enum class PathType : std::uint8_t {
  * PathType::SYMLINK_LOOP can be returned. If false, every link is reported as
  * PathType::SYMLINK or PathType::JUNCTION.
  * @return PathType representing the type of the path or the specific error
- * encountered.
+ * encountered. A path containing a NUL byte gives PathType::SYSTEM_ERROR,
+ * because the system would silently cut it short at that byte.
  */
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
+    // The system reads the path only up to the first NUL byte
+    if (path.find('\0') != std::string::npos) {
+        return PathType::SYSTEM_ERROR;
+    }
+
     const std::wstring input_wide = details::toWideString(path);
 
     // Covers both an empty path and one that is not valid UTF-8
@@ -1105,11 +1111,17 @@ inline PathType getType(const std::string &path,
  * be returned. If false, every symbolic link is reported as
  * PathType::SYMLINK.
  * @return PathType representing the type of the path or the specific error
- * encountered.
+ * encountered. A path containing a NUL byte gives PathType::SYSTEM_ERROR,
+ * because the system would silently cut it short at that byte.
  */
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
+    // The system reads the path only up to the first NUL byte
+    if (path.find('\0') != std::string::npos) {
+        return PathType::SYSTEM_ERROR;
+    }
+
     struct stat file_info{};
 
     // Use stat() to follow symlinks, lstat() to check the link itself
