@@ -40,5 +40,18 @@
 # debug information files
 *.dwo
 
-# Formatter settings
+# Formatter and linter settings
 .clang-format
+.clang-tidy
+.clangd
+
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# IDE and tool caches
+.vs/
+.cache/
+compile_commands.json
