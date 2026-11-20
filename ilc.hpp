@@ -503,7 +503,7 @@ inline std::wstring toWideString(const std::string &str) {
  * @return The converted UTF-8 string, or empty if the input is empty or the
  * conversion failed (e.g. @p wstr holds an unpaired surrogate).
  */
-inline std::string toNormalString(const std::wstring &wstr) {
+inline std::string toUtf8String(const std::wstring &wstr) {
     if (wstr.empty()) {
         return {};
     }
@@ -651,7 +651,7 @@ inline std::string getResolvedTargetPath(const std::string &path,
         resolved_path.erase(0, long_path_prefix.size());
     }
 
-    return toNormalString(resolved_path);
+    return toUtf8String(resolved_path);
 }
 #endif
 
@@ -728,7 +728,7 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
         }
     } else {
         const char *segment = data;
-        const char *hit;
+        const char *hit = nullptr;
 
         while ((hit = static_cast<const char *>(std::memchr(
                     segment, delimiter,
@@ -813,12 +813,6 @@ inline void trim(std::string &text) noexcept {
         start_index++;
     }
 
-    // If the string contains only whitespaces or is empty, clear it
-    if (start_index == text.size()) {
-        text.clear();
-        return;
-    }
-
     std::size_t end_index = text.size();
 
     // Find the last non-whitespace character from the end
@@ -827,7 +821,8 @@ inline void trim(std::string &text) noexcept {
         end_index--;
     }
 
-    // Remove trailing and leading whitespaces
+    /* Remove trailing, then leading whitespace; for a string made only of it
+        both indexes meet and it ends up empty */
     text.erase(end_index);
     text.erase(0, start_index);
 }
@@ -847,12 +842,7 @@ inline void ltrim(std::string &text) noexcept {
         start_index++;
     }
 
-    // If the string contains only whitespaces or is empty, clear it
-    if (start_index == text.size()) {
-        text.clear();
-        return;
-    }
-
+    // Remove leading whitespace; a string made only of it ends up empty
     text.erase(0, start_index);
 }
 
@@ -869,11 +859,7 @@ inline void rtrim(std::string &text) noexcept {
         end_index--;
     }
 
-    if (end_index == 0) {
-        text.clear();
-        return;
-    }
-    // Remove trailing and leading whitespaces
+    // Remove trailing whitespace; a string made only of it ends up empty
     text.erase(end_index);
 }
 
@@ -1041,7 +1027,14 @@ inline bool isNullOrWhiteSpace(const char *text) noexcept {
         return true;
     }
 
-    return isNullOrWhiteSpace(text, std::strlen(text));
+    // Stops at the first non-whitespace byte instead of measuring the string
+    for (; *text != '\0'; ++text) {
+        if (!details::isAsciiSpace(*text)) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /**
@@ -1049,21 +1042,21 @@ inline bool isNullOrWhiteSpace(const char *text) noexcept {
  *        Empty elements and null pointers are skipped.
  *
  * @tparam Args Types convertible to std::string.
- * @param text1 String to append to.
+ * @param target String to append to.
  * @param separator Delimiter inserted between non-empty elements.
- * @param texts Text elements to join; with none, @p text1 is left unchanged.
- * @throw std::invalid_argument If @p separator is the same object as @p text1;
- * @p text1 is then left unchanged.
+ * @param texts Text elements to join; with none, @p target is left unchanged.
+ * @throw std::invalid_argument If @p separator is the same object as @p
+ * target; @p target is then left unchanged.
  */
 template <typename... Args, details::EnableIfConvertibleToString<Args...> = 0>
-inline void join(std::string &text1, const std::string &separator,
+inline void join(std::string &target, const std::string &separator,
                  Args... texts) {
-    if (&text1 == &separator) {
-        // The separator would grow with every element appended to text1
+    if (&target == &separator) {
+        // The separator would grow with every element appended to target
         throw std::invalid_argument(
             "ilc::join: the separator must not be the target string itself");
     }
-    details::joinImpl(separator, text1, texts...);
+    details::joinImpl(separator, target, texts...);
 }
 
 /**
@@ -1076,7 +1069,8 @@ inline void join(std::string &text1, const std::string &separator,
  * @return Joined string.
  */
 template <typename... Args, details::EnableIfConvertibleToString<Args...> = 0>
-inline std::string joinCopy(const std::string &separator, Args... texts) {
+inline std::string joinCopy(const std::string &separator,
+                            const Args &...texts) {
     std::string result;
     details::joinImpl(separator, result, texts...);
     return result;
@@ -1176,7 +1170,7 @@ inline PathType getType(const std::string &path,
     } else if (is_symlink) {
         DWORD resolve_error = ERROR_SUCCESS;
         const std::string target_path = details::getResolvedTargetPath(
-            details::toNormalString(path_wide), &resolve_error);
+            details::toUtf8String(path_wide), &resolve_error);
         if (isNullOrEmpty(&target_path)) {
             /* Windows reports a link that loops as ERROR_CANT_RESOLVE_FILENAME
                 and one whose target is gone as ERROR_FILE_NOT_FOUND, for both
