@@ -1,6 +1,6 @@
 # I love C++ (i-love-cpp) #
 
-**Version:** `1.0.0` \
+**Version:** `1.1.0` \
 **License:** `MIT`
 
 A lightweight, header-only `C++` utility library with compatibility down to `C++11`.
@@ -31,15 +31,13 @@ Just copy `ilc.hpp` into your project's include directory and include it where n
 
 **No separate build step or linking** is required.
 
-> ℹ️ **INFO** On `Windows` the header pulls in `windows.h` with `WIN32_LEAN_AND_MEAN` and `NOMINMAX` defined, then restores whatever the including code had set before. `NOMINMAX` only takes effect when `ilc.hpp` is the **first** to reach `windows.h`. Define `NOMINMAX` in your build *(e.g. `-DNOMINMAX`)* to make it order-independent.
-
 ## Version Macros ##
 
 - `ILC_VERSION_MAJOR`, `ILC_VERSION_MINOR`, `ILC_VERSION_PATCH` - version components as separate integers.
 - `ILC_VERSION` - all three combined into a single integer for comparisons.
 
 ```cpp
-#if ILC_VERSION >= 10000 // requires i-love-cpp 1.0.0 or newer
+#if ILC_VERSION >= 10100 // requires i-love-cpp 1.1.0 or newer
 ...
 #endif
 ```
