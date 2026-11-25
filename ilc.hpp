@@ -8,17 +8,28 @@
 #ifndef I_LOVE_CPP_HPP
 #define I_LOVE_CPP_HPP
 
+// #################### Version ####################
+
+// Major version, raised for changes that break existing code
 #define ILC_VERSION_MAJOR 1
+
+// Minor version, raised for new features without code breaking changes
 #define ILC_VERSION_MINOR 1
+
+// Patch version, raised for fixes only
 #define ILC_VERSION_PATCH 0
 
-// Single number for easy comparison, e.g. #if ILC_VERSION >= 10200
+// Single number for easy comparison, e.g. #if ILC_VERSION >= 10100
 #define ILC_VERSION                                                            \
     (ILC_VERSION_MAJOR * 10000 + ILC_VERSION_MINOR * 100 + ILC_VERSION_PATCH)
 
+// #################### Platform ####################
+
 #if defined(_WIN32) || defined(_WIN64)
+// Selects the Windows implementation of the file functions
 #define ILC_OS_WINDOWS 1
 #elif defined(__linux__)
+// Selects the Linux implementation of the file functions
 #define ILC_OS_LINUX 1
 #else
 #error "Unsupported platform error. i-love-cpp supports Linux and Windows only"
@@ -40,14 +51,19 @@
 #include <vector>
 
 #ifdef ILC_OS_WINDOWS
-// Stop windows.h from defining the min/max macros.
+/* Leaves rarely used parts out of windows.h. Removed after the include, unless
+    the user set it */
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+// Marks WIN32_LEAN_AND_MEAN as set here, so it is removed after the include
 #define ILC_UNDEF_WIN32_LEAN_AND_MEAN
 #endif
 
+/* Stops windows.h from defining the min and max macros, which break std::min
+    and std::max. Removed after the include, unless the user set it */
 #ifndef NOMINMAX
 #define NOMINMAX
+// Marks NOMINMAX as set here, so it is removed after the include
 #define ILC_UNDEF_NOMINMAX
 #endif
 
@@ -63,6 +79,7 @@
 #undef ILC_UNDEF_NOMINMAX
 #endif
 
+// std::unique_ptr, which only the Windows file functions use
 #include <memory>
 #endif
 
@@ -74,8 +91,8 @@ namespace ilc {
 namespace details {
 
 /**
- * @brief Restricts a template to all arithmetic types
- *        (including bool and char).
+ * @brief Constraint that limits a template to arithmetic types, including bool
+ *        and char.
  *
  * @tparam T Type to check.
  */
@@ -84,7 +101,7 @@ using EnableIfArithmetic =
     typename std::enable_if<std::is_arithmetic<T>::value, int>::type;
 
 /**
- * @brief Checks whether every type in a pack converts to
+ * @brief Compile-time check whether every type in a pack converts to
  *        std::string.
  *
  * @tparam Args Types to check.
@@ -92,12 +109,13 @@ using EnableIfArithmetic =
 template <typename... Args> struct AllConvertibleToString;
 
 /**
- * @brief Empty pack - always true, ends the recursion.
+ * @brief Matches the empty pack, which is always true and ends the recursion.
  */
 template <> struct AllConvertibleToString<> : std::true_type {};
 
 /**
- * @brief Checks the first type and recurses on the rest.
+ * @brief Matches a non-empty pack. Checks its first type and passes the rest
+ *        on to the next step.
  *
  * @tparam First Type checked in this step.
  * @tparam Rest Remaining types.
@@ -110,7 +128,8 @@ struct AllConvertibleToString<First, Rest...>
                     AllConvertibleToString<Rest...>::value> {};
 
 /**
- * @brief Restricts a template to arguments that convert to std::string.
+ * @brief Constraint that limits a template to arguments that convert to
+ *        std::string.
  *
  * @tparam Args Types to check.
  */
@@ -119,11 +138,11 @@ using EnableIfConvertibleToString =
     typename std::enable_if<AllConvertibleToString<Args...>::value, int>::type;
 
 /**
- * @brief Swaps the minimum and maximum values if they are in the wrong order.
+ * @brief Swaps two bounds when they are in the wrong order.
  *
- * @tparam T Any arithmetic (numeric) type.
- * @param min_val Reference to the lower bound value.
- * @param max_val Reference to the upper bound value.
+ * @tparam T Arithmetic type of the bounds.
+ * @param min_val Lower bound, holds the smaller value afterwards.
+ * @param max_val Upper bound, holds the larger value afterwards.
  */
 template <typename T, EnableIfArithmetic<T> = 0>
 inline void fixMinMax(T &min_val, T &max_val) noexcept {
@@ -137,7 +156,7 @@ inline void fixMinMax(T &min_val, T &max_val) noexcept {
  *
  * @tparam T Floating-point type.
  * @param value Value to check.
- * @return True if value is NaN; otherwise false.
+ * @return True if @p value is NaN, otherwise false.
  */
 template <typename T>
 inline typename std::enable_if<std::is_floating_point<T>::value, bool>::type
@@ -146,15 +165,12 @@ isNan(T value) noexcept {
 }
 
 /**
- * @brief Reports any value of a type without NaN, such as an integer, bool or
- *        char, as not NaN.
+ * @brief Reports a non-floating-point value as not NaN.
  *
  * @tparam T Arithmetic type that is not floating-point.
- * @param value Value to check; unused.
+ * @param value Value to check, unused.
  * @return Always false.
  */
-// Older MSVC finds std::isnan ambiguous for integers (C2668), so it never sees
-// one here
 template <typename T>
 inline typename std::enable_if<std::is_arithmetic<T>::value &&
                                    !std::is_floating_point<T>::value,
@@ -165,11 +181,11 @@ isNan(T value) noexcept {
 }
 
 /**
- * @brief Checks whether a character is ASCII whitespace (space, \\n, \\r, \\t,
- * \\v, \\f).
+ * @brief Checks whether a character is ASCII whitespace:
+ *        space, \\n, \\r, \\t, \\v or \\f.
  *
  * @param character Character to check.
- * @return True if the character is ASCII whitespace; otherwise false.
+ * @return True if @p character is ASCII whitespace, otherwise false.
  */
 inline bool isAsciiSpace(char character) noexcept {
     return character == ' ' || character == '\n' || character == '\r' ||
@@ -177,12 +193,11 @@ inline bool isAsciiSpace(char character) noexcept {
 }
 
 /**
- * @brief Appends a single text element to result, adding the separator only
- *        where one is actually needed.
+ * @brief Appends one text element to @p result, preceded by the separator
+ *        only when @p result already holds something.
  *
- * @param separator Delimiter inserted before the element when result is not
- * empty.
- * @param result Accumulator string to append to.
+ * @param separator Delimiter inserted before the element.
+ * @param result String to append to.
  * @param text Text element to append.
  */
 inline void joinImplAppend(const std::string &separator, std::string &result,
@@ -196,72 +211,61 @@ inline void joinImplAppend(const std::string &separator, std::string &result,
 }
 
 /**
- * @brief Base case for the join recursion - no elements left to append.
+ * @brief Appends one C string element like the std::string overload, but
+ *        skips a null pointer.
  *
- * @param separator Delimiter the other overloads insert; unused here.
- * @param result Accumulator string; left unchanged.
+ * @param separator Delimiter inserted before the element.
+ * @param result String to append to.
+ * @param text Text element to append, may be null.
+ */
+inline void joinImplAppend(const std::string &separator, std::string &result,
+                           const char *text) {
+    if (text != nullptr) {
+        joinImplAppend(separator, result, std::string(text));
+    }
+}
+
+/**
+ * @brief Ends the join recursion when no elements are left to append.
+ *
+ * @param separator Unused.
+ * @param result Unused.
  */
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 inline void joinImpl(const std::string &separator,
                      const std::string &result) noexcept {
-    /* Both parameters are needed only to match the recursive call's shape.
-        Casting to void marks them as deliberately unused, which silences
-        -Wunused-parameter */
+    // Silences -Wunused-parameter
     (void)separator;
     (void)result;
 }
 
-// Declared ahead so that the std::string overload below can recurse into it
-template <typename... Args, EnableIfConvertibleToString<Args...> = 0>
-inline void joinImpl(const std::string &separator, std::string &result,
-                     const char *text, const Args &...rest);
-
 /**
- * @brief Recursively joins text elements into result, separated by separator.
- *        Empty strings are skipped.
+ * @brief Appends one element to @p result and recurses into the remaining
+ *        ones. Empty elements and null pointers are skipped.
  *
- * @tparam Args Types convertible to std::string.
+ * @tparam Text Type of the element appended in this step.
+ * @tparam Rest Types of the remaining elements.
  * @param separator Delimiter inserted between non-empty elements.
- * @param result Accumulator string to append to.
- * @param text Current text element to process.
- * @param rest Remaining text elements.
+ * @param result String to append to.
+ * @param text Element appended in this step.
+ * @param rest Remaining elements.
  */
-template <typename... Args, EnableIfConvertibleToString<Args...> = 0>
+template <typename Text, typename... Rest>
 inline void joinImpl(const std::string &separator, std::string &result,
-                     const std::string &text, const Args &...rest) {
-    joinImplAppend(separator, result, text);
-    joinImpl(separator, result, rest...);
-}
-
-/**
- * @brief Recursively joins text elements into result, separated by separator.
- *        A null pointer is skipped like an empty string.
- *
- * @tparam Args Types convertible to std::string.
- * @param separator Delimiter inserted between non-empty elements.
- * @param result Accumulator string to append to.
- * @param text Current text element to process; may be null.
- * @param rest Remaining text elements.
- */
-template <typename... Args, EnableIfConvertibleToString<Args...>>
-inline void joinImpl(const std::string &separator, std::string &result,
-                     const char *text, const Args &...rest) {
-    // Converting a null pointer to std::string is undefined behaviour
-    if (text != nullptr) {
-        joinImplAppend(separator, result, text);
-    }
-    joinImpl(separator, result, rest...);
+                     const Text &text, const Rest &...rest) {
+    details::joinImplAppend(separator, result, text);
+    details::joinImpl(separator, result, rest...);
 }
 
 /**
  * @brief Finds the first occurrence of a byte sequence inside another one.
  *
  * @param haystack Buffer to search in.
- * @param haystack_len Number of bytes in haystack.
- * @param needle Byte sequence to look for; must be non-empty.
- * @param needle_len Number of bytes in needle.
- * @return Pointer to the first match inside haystack, or nullptr when there is
- * none.
+ * @param haystack_len Number of bytes in @p haystack.
+ * @param needle Byte sequence to look for, must be non-empty.
+ * @param needle_len Number of bytes in @p needle.
+ * @return Pointer to the first match inside @p haystack, or nullptr when there
+ * is none.
  */
 inline const char *memFind(const char *haystack, std::size_t haystack_len,
                            const char *needle,
@@ -294,9 +298,9 @@ inline const char *memFind(const char *haystack, std::size_t haystack_len,
  * @brief Counts non-overlapping occurrences of a pattern in a text.
  *
  * @param text Text to scan.
- * @param pattern Pattern to count; must be non-empty.
- * @param first_match_out Optional output for the first occurrence found,
- * set to nullptr when there is none.
+ * @param pattern Pattern to count, must be non-empty.
+ * @param first_match_out Optional output for the first occurrence, set to
+ * nullptr when there is none. Pass nullptr to ignore it.
  * @return Number of non-overlapping occurrences.
  */
 inline std::size_t
@@ -312,10 +316,10 @@ countOccurrences(const std::string &text, const std::string &pattern,
 
     std::size_t occurrences = 0;
 
-    /* The next search starts past the current match, so the first one is
-        already in hand and the loop only has to advance */
     while (scan != nullptr) {
         occurrences++;
+        /* Moves past the whole match before searching again, so "aa" in
+            "aaa" counts once, not twice */
         scan += pattern.size();
         scan = memFind(scan, static_cast<std::size_t>(end - scan),
                        pattern.data(), pattern.size());
@@ -325,14 +329,12 @@ countOccurrences(const std::string &text, const std::string &pattern,
 }
 
 /**
- * @brief Computes base_length + occurrences * delta, capped at the longest
- *        string the implementation can hold.
+ * @brief Computes the size to reserve for a replacement.
  *
  * @param base_length Length of the text before the replacement.
- * @param occurrences Number of replacements to account for; must not be zero.
- * @param delta Extra bytes each replacement adds.
- * @return The requested capacity, or the maximum string size when it would not
- * fit.
+ * @param occurrences Number of replacements, must not be zero.
+ * @param delta Bytes each replacement adds.
+ * @return Size to reserve, at most std::string().max_size().
  */
 inline std::size_t cappedReserveSize(std::size_t base_length,
                                      std::size_t occurrences,
@@ -348,11 +350,11 @@ inline std::size_t cappedReserveSize(std::size_t base_length,
 
 /**
  * @brief Replaces every occurrence of a substring with one of the same length,
- *        without reallocating.
+ *        without allocating.
  *
- * @param text Text to modify in place; must be non-empty.
- * @param old_substr Substring to replace; must be non-empty.
- * @param new_substr Replacement, exactly as long as old_substr.
+ * @param text Text to modify in place, must be non-empty.
+ * @param old_substr Substring to replace, must be non-empty.
+ * @param new_substr Replacement, the same length as @p old_substr.
  */
 inline void replaceSameLength(std::string &text, const std::string &old_substr,
                               const std::string &new_substr) noexcept {
@@ -368,8 +370,10 @@ inline void replaceSameLength(std::string &text, const std::string &old_substr,
     while ((found = memFind(data + start_pos, length - start_pos,
                             old_substr.data(), sub_len)) != nullptr) {
         const std::size_t match_pos = static_cast<std::size_t>(found - data);
-        /* used char_traits::move instead of memmove as it copies the same way
-           but leaves the string's terminator alone */
+        /* std::char_traits::move instead of copy, because new_substr may be
+            the text itself, e.g. replaceAll(text, text, text). The source
+            and the destination are then the same memory, and only move
+            allows that */
         std::char_traits<char>::move(data + match_pos, new_substr.data(),
                                      sub_len);
         start_pos = match_pos + sub_len;
@@ -379,14 +383,15 @@ inline void replaceSameLength(std::string &text, const std::string &old_substr,
 /**
  * @brief Builds a copy of a text with every occurrence of a substring replaced.
  *
- * @param text Source text; left untouched.
- * @param old_substr Substring to replace; must be non-empty.
+ * @param text Source text.
+ * @param old_substr Substring to replace, must be non-empty.
  * @param new_substr Replacement substring.
- * @param reserve_size Capacity reserved for the result before building it.
- * @param first_match Pointer to the first occurrence of old_substr inside
- * text; must not be null.
- * @return A new string with all occurrences replaced.
- * @throw std::bad_alloc If allocation of the result fails.
+ * @param reserve_size Expected length of the result, reserved up front.
+ * @param first_match First occurrence of @p old_substr inside @p text, must
+ * not be null.
+ * @return New string with all occurrences replaced.
+ * @throw std::length_error When the result would be longer than
+ * std::string().max_size().
  */
 // NOLINTBEGIN(bugprone-easily-swappable-parameters)
 inline std::string buildReplaced(const std::string &text,
@@ -415,21 +420,20 @@ inline std::string buildReplaced(const std::string &text,
                         old_sub_len);
     }
 
-    // Append the tail after the last match
     result.append(text, start_pos, std::string::npos);
 
     return result;
 }
 
 /**
- * @brief Replaces every occurrence of a substring with a shorter one inside
- *        the text's own buffer, without allocating.
+ * @brief Replaces every occurrence of a substring with a shorter one, in place
+ *        and without allocating.
  *
- * @param text Text to modify in place, keeps its buffer and capacity.
- * @param old_substr Substring to replace; must be non-empty.
- * @param new_substr Replacement, shorter than old_substr.
- * @param first_match Pointer to the first occurrence of old_substr inside
- * text; must not be null.
+ * @param text Text to modify.
+ * @param old_substr Substring to replace, must be non-empty.
+ * @param new_substr Replacement, shorter than @p old_substr.
+ * @param first_match First occurrence of @p old_substr inside @p text, must
+ * not be null.
  */
 inline void replaceShorter(std::string &text, const std::string &old_substr,
                            const std::string &new_substr,
@@ -441,9 +445,8 @@ inline void replaceShorter(std::string &text, const std::string &old_substr,
     const std::size_t old_sub_len = old_substr.size();
     const std::size_t new_sub_len = new_substr.size();
 
-    /* The result is never longer than what has been read so far, so writing
-        never overtakes reading and the part still to be searched stays intact
-     */
+    /* The replacement is shorter, so write_pos never passes read_pos and the
+        bytes still to be searched are never overwritten */
     std::size_t read_pos = 0;
     std::size_t write_pos = 0;
     const char *found = first_match;
@@ -462,46 +465,47 @@ inline void replaceShorter(std::string &text, const std::string &old_substr,
                         old_sub_len);
     }
 
-    /* Move the text after the last match into place, then drop the leftover
-        bytes of the old text */
+    // Shifts left the text after the last match, right after the replacement
     std::char_traits<char>::move(data + write_pos, data + read_pos,
                                  length - read_pos);
     write_pos += length - read_pos;
+    // Cuts off the old bytes left over at the end of the buffer
     text.resize(write_pos);
 }
 
 #ifdef ILC_OS_WINDOWS
 /**
- * @brief Converts a UTF-8 encoded string to a wide (UTF-16) string.
+ * @brief Converts a UTF-8 string to a UTF-16 wide string.
  *
- * @param str The UTF-8 encoded source string.
- * @return The converted wide string, or empty if the input is empty or the
- * conversion failed (e.g. @p str is not valid UTF-8).
+ * @param str Source string in UTF-8.
+ * @return Converted string, or an empty one when @p str is empty or not valid
+ * UTF-8.
  */
 inline std::wstring toWideString(const std::string &str) {
     if (str.empty()) {
         return {};
     }
 
-    int required_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-                                            str.c_str(), -1, nullptr, 0);
+    int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.data(),
+                                   static_cast<int>(str.size()), nullptr, 0);
 
-    if (required_size < 1) {
+    if (size < 1) {
         return {};
     }
 
-    std::wstring result(static_cast<std::size_t>(required_size - 1), L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.c_str(), -1,
-                        &result[0], required_size);
+    std::wstring result(static_cast<std::size_t>(size), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.data(),
+                        static_cast<int>(str.size()), &result[0], size);
+
     return result;
 }
 
 /**
- * @brief Converts a wide (UTF-16) string to a UTF-8 encoded string.
+ * @brief Converts a UTF-16 wide string to a UTF-8 string.
  *
- * @param wstr The UTF-16 wide source string.
- * @return The converted UTF-8 string, or empty if the input is empty or the
- * conversion failed (e.g. @p wstr holds an unpaired surrogate).
+ * @param wstr Source string in UTF-16.
+ * @return Converted string, or an empty one when @p wstr is empty or not valid
+ * UTF-16, e.g. holds an unpaired surrogate.
  */
 inline std::string toUtf8String(const std::wstring &wstr) {
     if (wstr.empty()) {
@@ -528,15 +532,14 @@ inline std::string toUtf8String(const std::wstring &wstr) {
  * @brief Converts a path to the absolute, extended-length form that Win32
  *        accepts past MAX_PATH.
  *
- * @param path The path to convert (UTF-16).
- * @return The normalized absolute path with a \\?\ or \\?\UNC\ prefix; a
- * device path or one that is already extended comes back normalized but
- * without a prefix; empty when the path could not be normalized.
+ * @param path Path to convert, in UTF-16.
+ * @return Normalized absolute path with a \\?\ or \\?\UNC\ prefix, or an
+ * empty string when the path cannot be normalized.
  */
 inline std::wstring toExtendedPath(const std::wstring &path) {
-    /* GetFullPathNameW applies the normalization of any plain Win32 call
-        (relative paths, "." and "..", "/" and trailing dots and spaces), so
-        the prefix added afterwards only lifts the MAX_PATH limit */
+    /* Resolves relative paths, "." and "..", "/" and trailing dots and
+        spaces now, because Windows skips that once the \\?\ prefix below
+        is added */
     const DWORD required_size =
         GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
 
@@ -555,6 +558,7 @@ inline std::wstring toExtendedPath(const std::wstring &path) {
 
     full_path.resize(length);
 
+    // The \\?\ prefix lets Windows accept paths longer than 260 characters
     static const std::wstring long_path_prefix = L"\\\\?\\";
     static const std::wstring unc_path_prefix = L"\\\\?\\UNC\\";
     static const std::wstring device_prefix = L"\\\\.\\";
@@ -564,12 +568,13 @@ inline std::wstring toExtendedPath(const std::wstring &path) {
         return long_path_prefix + full_path;
     }
 
-    // "\\server\share\...", but not a device "\\.\" or an extended "\\?\" path
-    const bool is_unc = full_path.compare(0, 2, L"\\\\") == 0 &&
-                        full_path.compare(0, 4, device_prefix) != 0 &&
-                        full_path.compare(0, 4, long_path_prefix) != 0;
+    /* A network path such as \\server\share. Device paths (\\.\) and paths
+        that already have \\?\ also start with \\, so they are left out */
+    const bool is_unc_path = full_path.compare(0, 2, L"\\\\") == 0 &&
+                             full_path.compare(0, 4, device_prefix) != 0 &&
+                             full_path.compare(0, 4, long_path_prefix) != 0;
 
-    if (is_unc) {
+    if (is_unc_path) {
         return unc_path_prefix + full_path.substr(2);
     }
 
@@ -580,10 +585,10 @@ inline std::wstring toExtendedPath(const std::wstring &path) {
  * @brief Resolves a symlink, junction or other reparse point to its target
  *        path, stripped of extended-length prefixes.
  *
- * @param path The file system path to resolve (UTF-8 encoded).
- * @param error_out Optional output for the Win32 error on failure; set to
- * ERROR_SUCCESS when the path resolves.
- * @return The resolved path in UTF-8, or empty on failure.
+ * @param path Path to resolve, in UTF-8.
+ * @param error_out Optional output for the Win32 error, set to ERROR_SUCCESS
+ * when the path resolves. Pass nullptr to ignore it.
+ * @return Resolved path in UTF-8, or an empty string on failure.
  */
 inline std::string getResolvedTargetPath(const std::string &path,
                                          DWORD *error_out = nullptr) {
@@ -605,8 +610,8 @@ inline std::string getResolvedTargetPath(const std::string &path,
         return {};
     }
 
-    /* RAII wrapper to guarantee handle cleanup on any exit path. Invalid
-        handle never reaches it */
+    /* Closes the handle on every return below. An invalid handle never gets
+        here, so CloseHandle is never called with it */
     std::unique_ptr<void, decltype(&CloseHandle)> handle(raw_handle,
                                                          CloseHandle);
 
@@ -664,12 +669,11 @@ inline std::string getResolvedTargetPath(const std::string &path,
 /**
  * @brief Splits a string into tokens by a single-character delimiter.
  *
- * @param text Input string.
- * @param delimiter Separator character (default: space).
- * @param allow_empty If true, keeps empty tokens between delimiters; if false,
- * skips them.
- * @return Vector of tokens.
- * @throws std::bad_alloc If allocation fails.
+ * @param text String to split.
+ * @param delimiter Character the text is separated by.
+ * @param allow_empty If true, empty tokens between delimiters are kept,
+ * otherwise they are skipped.
+ * @return Tokens in the order they appear in @p text.
  */
 inline std::vector<std::string>
 split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
@@ -686,18 +690,18 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
 
     std::vector<std::string> result;
     if (text_length <= 4096) {
-        /* Heuristic capacity guess: (text_length / 7) ~ "average token length"
-            picked arbitrarily. +1 avoids the 0-capacity case for short strings
-            (e.g. 5/7 = 0) */
+        /* Guesses an average token length of 7 letters, a number picked
+            arbitrarily. The +1 keeps a short text, e.g. 5 / 7 = 0, from
+            reserving nothing */
         result.reserve((text_length / 7) + 1);
     } else if (allow_empty) {
         result.reserve(static_cast<std::size_t>(
                            std::count(text.begin(), text.end(), delimiter)) +
                        1);
     } else {
-        /* Skipped empty tokens would make a delimiter count too big, so count
-            the tokens themselves: each one starts where a non-delimiter
-            follows the beginning of the text or a delimiter */
+        /* A text of only delimiters gives only empty tokens, which are
+            skipped. Counting delimiters would reserve a slot for each and
+            return an empty vector, so the tokens are counted instead */
         std::size_t token_count = data[0] != delimiter ? 1 : 0;
         for (std::size_t index = 1; index < text_length; ++index) {
             // Bitwise & keeps the loop free of branches, so it vectorizes
@@ -711,18 +715,18 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
     if (allow_empty) {
         const char *segment = data;
         while (true) {
-            // segment never passes end, so the distance is never negative
+            // segment never moves past end, so end - segment fits in size_t
             const char *hit = static_cast<const char *>(std::memchr(
                 segment, delimiter, static_cast<std::size_t>(end - segment)));
 
             if (hit == nullptr) {
-                // add the last token (can be empty, including trailing
-                // delimiter case)
+                /* No delimiter is left, so the rest of the text is the last
+                    token */
                 result.emplace_back(segment, end);
                 break;
             }
 
-            // add token even if empty (hit == segment)
+            // Kept even when empty (hit == segment)
             result.emplace_back(segment, hit);
             segment = hit + 1;
         }
@@ -741,8 +745,7 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
             segment = hit + 1;
         }
 
-        // add the last token only if non-empty (also skips trailing delimiter
-        // case)
+        // The last token is kept only when non-empty, e.g. not for "a,"
         if (segment < end) {
             result.emplace_back(segment, end);
         }
@@ -753,19 +756,22 @@ split(const std::string &text, char delimiter = ' ', bool allow_empty = true) {
 }
 
 /**
- * @brief Clamps a value to the inclusive range [min_val, max_val].
+ * @brief Clamps a value to the inclusive range [@p min_val, @p max_val].
  *
- * @tparam T Arithmetic (numeric) type.
+ * Bounds in the wrong order are swapped first. A NaN bound gives @p value back
+ * unchanged.
+ *
+ * @tparam T Arithmetic type.
  * @param value Value to clamp.
- * @param min_val Lower bound (inclusive).
- * @param max_val Upper bound (inclusive).
- * @return value restricted to [min_val, max_val].
+ * @param min_val Lower bound, inclusive.
+ * @param max_val Upper bound, inclusive.
+ * @return @p value restricted to the range.
  */
 template <typename T, details::EnableIfArithmetic<T> = 0>
 inline T clamp(T value, T min_val, T max_val) noexcept {
-    /* A NaN bound carries no ordering, so neither a range nor the endpoint
-        swap below can be formed from it. Handing the value back keeps the
-        result independent of the side the NaN arrived on */
+    /* Every comparison with NaN is false, so a NaN bound cannot be swapped
+        or compared. Returning value unchanged gives the same result whichever
+        bound is NaN */
     if (details::isNan(min_val) || details::isNan(max_val)) {
         return value;
     }
@@ -783,14 +789,17 @@ inline T clamp(T value, T min_val, T max_val) noexcept {
 }
 
 /**
- * @brief Checks whether a value is within the inclusive range [min_val,
- *        max_val].
+ * @brief Checks whether a value is within the inclusive range [@p min_val,
+ *        @p max_val].
  *
- * @tparam T Arithmetic (numeric) type.
- * @param value Value to test.
- * @param min_val Lower bound (inclusive).
- * @param max_val Upper bound (inclusive).
- * @return true if value is in range (inclusive), false otherwise.
+ * Bounds in the wrong order are swapped first. A NaN value or bound gives
+ * false.
+ *
+ * @tparam T Arithmetic type.
+ * @param value Value to check.
+ * @param min_val Lower bound, inclusive.
+ * @param max_val Upper bound, inclusive.
+ * @return True if @p value is in the range, otherwise false.
  */
 template <typename T, details::EnableIfArithmetic<T> = 0>
 inline bool isInRange(T value, T min_val, T max_val) noexcept {
@@ -799,15 +808,13 @@ inline bool isInRange(T value, T min_val, T max_val) noexcept {
 }
 
 /**
- * @brief Trims ASCII whitespace from both ends of a string in-place.
+ * @brief Removes ASCII whitespace from both ends of a string in place.
  *
- * @param text String to be trimmed.
+ * @param text String to trim.
  */
 inline void trim(std::string &text) noexcept {
-
     std::size_t start_index = 0;
 
-    // Find the first non-whitespace character from the beginning
     while (start_index < text.size() &&
            details::isAsciiSpace(text[start_index])) {
         start_index++;
@@ -815,65 +822,58 @@ inline void trim(std::string &text) noexcept {
 
     std::size_t end_index = text.size();
 
-    // Find the last non-whitespace character from the end
     while (end_index > start_index &&
            details::isAsciiSpace(text[end_index - 1])) {
         end_index--;
     }
 
-    /* Remove trailing, then leading whitespace; for a string made only of it
-        both indexes meet and it ends up empty */
+    // The end goes first, because erasing the front would shift end_index
     text.erase(end_index);
     text.erase(0, start_index);
 }
 
 /**
- * @brief Trims leading ASCII whitespace from a string in-place.
+ * @brief Removes leading ASCII whitespace from a string in place.
  *
- * @param text String to be trimmed.
+ * @param text String to trim.
  */
 inline void ltrim(std::string &text) noexcept {
 
     std::size_t start_index = 0;
 
-    // Find the first non-whitespace character from the beginning
     while (start_index < text.size() &&
            details::isAsciiSpace(text[start_index])) {
         start_index++;
     }
 
-    // Remove leading whitespace; a string made only of it ends up empty
+    // A string made only of whitespace ends up empty
     text.erase(0, start_index);
 }
 
 /**
- * @brief Trims trailing ASCII whitespace from a string in-place.
+ * @brief Removes trailing ASCII whitespace from a string in place.
  *
- * @param text String to be trimmed.
+ * @param text String to trim.
  */
 inline void rtrim(std::string &text) noexcept {
     std::size_t end_index = text.size();
 
-    // Find the last non-whitespace character from the end
     while (end_index > 0 && details::isAsciiSpace(text[end_index - 1])) {
         end_index--;
     }
 
-    // Remove trailing whitespace; a string made only of it ends up empty
+    // A string made only of whitespace ends up empty
     text.erase(end_index);
 }
 
 /**
- * @brief Replaces all non-overlapping occurrences of a substring in a string,
- *        in-place, scanning left-to-right.
+ * @brief Replaces all non-overlapping occurrences of a substring in place,
+ *        from left to right.
  *
  * @param text String to modify.
- * @param old_substr Substring to search for. Must be non-empty to have any
- * effect.
- * @param new_substr Replacement substring. One that is not longer than
- * old_substr is written into the text's own buffer, without allocating.
- * @throws std::bad_alloc If allocation fails, or std::length_error if the
- * result would exceed max_size(); only a longer replacement allocates.
+ * @param old_substr Substring to search for.
+ * @param new_substr Replacement substring.
+ * @throw std::length_error When the result would be longer than max_size().
  */
 inline void replaceAll(std::string &text, const std::string &old_substr,
                        const std::string &new_substr) {
@@ -885,13 +885,13 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
     const std::size_t old_sub_len = old_substr.size();
     const std::size_t new_sub_len = new_substr.size();
 
-    // Equal-length doesn't require memory reallocation
+    // A replacement of the same length is written over the old one in place
     if (old_sub_len == new_sub_len) {
         details::replaceSameLength(text, old_substr, new_substr);
         return;
     }
 
-    // Capacity for a longer replacement; a shorter one stays in the text
+    // Set only for a longer replacement, which is built in a new string
     std::size_t reserve_size = 0;
 
     /* Both paths have to locate the first occurrence to know whether there is
@@ -911,8 +911,8 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
         reserve_size = details::cappedReserveSize(text_length, occurrences,
                                                   new_sub_len - old_sub_len);
     } else {
-        /* Small text or shorter replacement: skip counting; a growing small
-            text reserves with 50% overhead instead */
+        /* Small text or shorter replacement: no counting pass. A growing small
+            text reserves 50% extra instead */
         first_match = details::memFind(text.data(), text_length,
                                        old_substr.data(), old_sub_len);
 
@@ -934,52 +934,49 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
     std::string result = details::buildReplaced(text, old_substr, new_substr,
                                                 reserve_size, first_match);
 
-    // Transfer the new string data back to the original text variable
+    // Hands the new buffer over to text without copying it
     text.swap(result);
 }
 
 /**
- * @brief Checks whether the given string pointer is null or points to an empty
- *        string.
+ * @brief Checks whether a string is missing (null pointer) or empty.
  *
  * @param text Pointer to the string to check.
- * @return True if the pointer is null or the string holds no bytes; otherwise
- * false.
+ * @return True if @p text is null or empty, otherwise false.
  */
 inline bool isNullOrEmpty(const std::string *text) noexcept {
     return text == nullptr || text->empty();
 }
 
 /**
- * @brief Checks whether the given C string is null or empty.
+ * @brief Checks whether a C string is missing (null pointer) or empty.
  *
- * @param text Null-terminated string to check.
- * @return True if the pointer is null or the string is empty; otherwise false.
+ * @param text Pointer to the null-terminated string to check.
+ * @return True if @p text is null or empty, otherwise false.
  */
 inline bool isNullOrEmpty(const char *text) noexcept {
     return text == nullptr || text[0] == '\0';
 }
 
 /**
- * @brief Checks whether the given C string is null or empty, without reading
- *        past buffer_size bytes.
+ * @brief Checks whether a C string is missing (null pointer) or empty, without
+ *        reading past @p buffer_size bytes.
  *
- * @param text String to check; a terminator is not required.
+ * @param text Pointer to the string to check, a terminator is not required.
  * @param buffer_size Number of bytes that can be read through @p text.
- * @return True if the pointer is null, the buffer holds no bytes, or the
- * string is empty; otherwise false.
+ * @return True if @p text is null or empty, or @p buffer_size is zero,
+ * otherwise false.
  */
 inline bool isNullOrEmpty(const char *text, std::size_t buffer_size) noexcept {
     return text == nullptr || buffer_size < 1 || text[0] == '\0';
 }
 
 /**
- * @brief Checks whether the given string pointer is null or contains only
- *        ASCII whitespace characters.
+ * @brief Checks whether a string is missing (null pointer), empty or only ASCII
+ *        whitespace.
  *
  * @param text Pointer to the string to check.
- * @return True if the pointer is null or every byte the string holds is ASCII
- * whitespace; otherwise false.
+ * @return True if @p text is null, empty or only whitespace, otherwise false.
  */
 inline bool isNullOrWhiteSpace(const std::string *text) noexcept {
     return text == nullptr ||
@@ -988,13 +985,13 @@ inline bool isNullOrWhiteSpace(const std::string *text) noexcept {
 }
 
 /**
- * @brief Checks whether the given C string is null, empty or made up only of
- *        ASCII whitespace, without reading past buffer_size bytes.
+ * @brief Checks whether a C string is missing (null pointer), empty or only
+ *        ASCII whitespace, without reading past @p buffer_size bytes.
  *
- * @param text String to check; a terminator is not required.
+ * @param text Pointer to the string to check, a terminator is not required.
  * @param buffer_size Number of bytes that can be read through @p text.
- * @return True if the pointer is null, the buffer holds no bytes, or every
- * character examined is ASCII whitespace; otherwise false.
+ * @return True if @p text is null, empty or only whitespace, or @p buffer_size
+ * is zero, otherwise false.
  */
 inline bool isNullOrWhiteSpace(const char *text,
                                std::size_t buffer_size) noexcept {
@@ -1015,12 +1012,11 @@ inline bool isNullOrWhiteSpace(const char *text,
 }
 
 /**
- * @brief Checks whether the given C string is null, empty or made up only of
+ * @brief Checks whether a C string is missing (null pointer), empty or only
  *        ASCII whitespace.
  *
- * @param text Null-terminated string to check.
- * @return True if the pointer is null or every character before the
- * terminator is ASCII whitespace; otherwise false.
+ * @param text Pointer to the null-terminated string to check.
+ * @return True if @p text is null, empty or only whitespace, otherwise false.
  */
 inline bool isNullOrWhiteSpace(const char *text) noexcept {
     if (text == nullptr) {
@@ -1038,15 +1034,17 @@ inline bool isNullOrWhiteSpace(const char *text) noexcept {
 }
 
 /**
- * @brief Appends text elements to an existing string, separated by separator.
- *        Empty elements and null pointers are skipped.
+ * @brief Appends text elements to an existing string, separated by
+ *        @p separator.
  *
- * @tparam Args Types convertible to std::string.
+ * Empty elements and null pointers are skipped.
+ *
+ * @tparam Args Types of @p texts, each convertible to std::string.
  * @param target String to append to.
  * @param separator Delimiter inserted between non-empty elements.
- * @param texts Text elements to join; with none, @p target is left unchanged.
- * @throw std::invalid_argument If @p separator is the same object as @p
- * target; @p target is then left unchanged.
+ * @param texts Text elements to join.
+ * @throw std::invalid_argument When @p separator is the same object as
+ * @p target, which is then left unchanged.
  */
 template <typename... Args, details::EnableIfConvertibleToString<Args...> = 0>
 inline void join(std::string &target, const std::string &separator,
@@ -1060,12 +1058,13 @@ inline void join(std::string &target, const std::string &separator,
 }
 
 /**
- * @brief Creates a new string by joining text elements with a separator.
- *        Empty elements and null pointers are skipped.
+ * @brief Joins text elements into a new string, separated by @p separator.
  *
- * @tparam Args Types convertible to std::string.
+ * Empty elements and null pointers are skipped.
+ *
+ * @tparam Args Types of @p texts, each convertible to std::string.
  * @param separator Delimiter inserted between non-empty elements.
- * @param texts Text elements to join; with none, the result is empty.
+ * @param texts Text elements to join.
  * @return Joined string.
  */
 template <typename... Args, details::EnableIfConvertibleToString<Args...> = 0>
@@ -1082,7 +1081,7 @@ inline std::string joinCopy(const std::string &separator,
 namespace files {
 
 /**
- * @brief Represents the type or status of a file system path.
+ * @brief Type of a file system path, or the error that stopped the check.
  */
 enum class PathType : std::uint8_t {
     NOT_FOUND,       ///< The path does not exist.
@@ -1104,22 +1103,17 @@ enum class PathType : std::uint8_t {
 #ifdef ILC_OS_WINDOWS
 
 /**
- * @brief Retrieves the file system path type.
+ * @brief Detects the type of a file system path. Windows variant.
  *
- * @param path The file system path to check (UTF-8 encoded).
- * @param follow_symlink If true, resolves a symbolic link or junction at the
- * end of the path to the target's type, which is also when
- * PathType::BROKEN_SYMLINK can be returned. If false, such a link is reported
- * as PathType::SYMLINK or PathType::JUNCTION. Links earlier in the path are
- * always resolved, so PathType::SYMLINK_LOOP comes with true for a loop at the
- * end of the path, and with either value for a loop earlier in it.
- * @return PathType representing the type of the path or the specific error
- * encountered. A path containing a NUL byte gives PathType::SYSTEM_ERROR,
- * because the system would silently cut it short at that byte.
+ * @param path Path to check, in UTF-8.
+ * @param follow_symlink If true, a symlink or junction at the end of the path
+ * is resolved to its target.
+ * @return Type of the path, or the error that stopped the check.
  */
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
-    // The system reads the path only up to the first NUL byte
+    /* The system treats a NUL byte as the end of the path, so a path with one
+        inside is invalid */
     if (path.find('\0') != std::string::npos) {
         return PathType::SYSTEM_ERROR;
     }
@@ -1144,6 +1138,12 @@ inline PathType getType(const std::string &path,
     const HANDLE find_handle = FindFirstFileW(path_wide.c_str(), &find_data);
     const bool is_listed = find_handle != INVALID_HANDLE_VALUE;
     bool is_symlink = false;
+
+    /* A loop in a link earlier in the path is reported only here. The calls
+        below see the same path as one that does not exist */
+    if (!is_listed && GetLastError() == ERROR_CANT_RESOLVE_FILENAME) {
+        return PathType::SYMLINK_LOOP;
+    }
 
     if (is_listed) {
         FindClose(find_handle);
@@ -1173,10 +1173,14 @@ inline PathType getType(const std::string &path,
             details::toUtf8String(path_wide), &resolve_error);
         if (isNullOrEmpty(&target_path)) {
             /* Windows reports a link that loops as ERROR_CANT_RESOLVE_FILENAME
-                and one whose target is gone as ERROR_FILE_NOT_FOUND, for both
-                symlinks and junctions alike */
+                and a target it may not open as ERROR_ACCESS_DENIED, for both
+                symlinks and junctions. Any other failure means the target is
+                missing */
             if (resolve_error == ERROR_CANT_RESOLVE_FILENAME) {
                 return PathType::SYMLINK_LOOP;
+            }
+            if (resolve_error == ERROR_ACCESS_DENIED) {
+                return PathType::PERMISSION_ERROR;
             }
 
             return PathType::BROKEN_SYMLINK;
@@ -1195,45 +1199,52 @@ inline PathType getType(const std::string &path,
         }
 
         switch (GetLastError()) {
-        case ERROR_FILE_NOT_FOUND:
-        case ERROR_PATH_NOT_FOUND:
-        case ERROR_INVALID_NAME: // wildcards and invalid characters in name
-        case ERROR_DIRECTORY:    // regular file followed by a separator
-        case ERROR_BAD_NETPATH:  // UNC host that does not exist
-        case ERROR_BAD_NET_NAME: // UNC share that does not exist
-            return PathType::NOT_FOUND;
-        case ERROR_ACCESS_DENIED:
-            return PathType::PERMISSION_ERROR;
-        case ERROR_SHARING_VIOLATION: {
-            /* Paging and dump files cannot be opened at all, not even for their
-                attributes, but the directory entry FindFirstFileW read above
-                still describes them */
-            if (!is_listed) {
-                return PathType::SYSTEM_ERROR;
-            }
+            case ERROR_FILE_NOT_FOUND:
+            case ERROR_PATH_NOT_FOUND:
+            // Wildcards and invalid characters in a name
+            case ERROR_INVALID_NAME:
+            // A regular file followed by a separator
+            case ERROR_DIRECTORY:
+            // A UNC host that does not exist
+            case ERROR_BAD_NETPATH:
+            // A UNC share that does not exist
+            case ERROR_BAD_NET_NAME:
+                return PathType::NOT_FOUND;
+            case ERROR_ACCESS_DENIED:
+                return PathType::PERMISSION_ERROR;
+            // A named pipe, which _wstat64 cannot describe
+            case ERROR_PIPE_BUSY:
+                return PathType::PIPE;
+            case ERROR_SHARING_VIOLATION: {
+                /* Paging and dump files cannot be opened at all, not even
+                    for their attributes, but the directory entry that
+                    FindFirstFileW read above still describes them */
+                if (!is_listed) {
+                    return PathType::SYSTEM_ERROR;
+                }
 
-            const bool is_directory =
-                (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-            return is_directory ? PathType::DIRECTORY : PathType::FILE;
-        }
-        default:
-            return PathType::SYSTEM_ERROR;
+                const bool is_directory = (find_data.dwFileAttributes &
+                                           FILE_ATTRIBUTE_DIRECTORY) != 0;
+                return is_directory ? PathType::DIRECTORY : PathType::FILE;
+            }
+            default:
+                return PathType::SYSTEM_ERROR;
         }
     }
 
-    // MSVC has no S_IFIFO, while the CRT names with an underscore exist in
-    // both MSVC and MinGW
+    /* MSVC has no S_IFIFO, while the CRT names with an underscore exist in
+        both MSVC and MinGW */
     switch (file_info.st_mode & _S_IFMT) {
-    case _S_IFREG:
-        return PathType::FILE;
-    case _S_IFDIR:
-        return PathType::DIRECTORY;
-    case _S_IFIFO:
-        return PathType::PIPE;
-    case _S_IFCHR:
-        return PathType::CHAR_DEVICE;
-    default:
-        return PathType::OTHER;
+        case _S_IFREG:
+            return PathType::FILE;
+        case _S_IFDIR:
+            return PathType::DIRECTORY;
+        case _S_IFIFO:
+            return PathType::PIPE;
+        case _S_IFCHR:
+            return PathType::CHAR_DEVICE;
+        default:
+            return PathType::OTHER;
     }
 }
 
@@ -1242,43 +1253,37 @@ inline PathType getType(const std::string &path,
 #ifdef ILC_OS_LINUX
 
 /**
- * @brief Retrieves the file system path type.
+ * @brief Detects the type of a file system path. Linux variant.
  *
- * @param path The file system path to check.
- * @param follow_symlink If true, resolves a symbolic link at the end of the
- * path to the target's type, which is also when PathType::BROKEN_SYMLINK can
- * be returned. If false, such a link is reported as PathType::SYMLINK. Links
- * earlier in the path are always resolved, so PathType::SYMLINK_LOOP comes
- * with true for a loop at the end of the path, and with either value for a
- * loop earlier in it.
- * @return PathType representing the type of the path or the specific error
- * encountered. A path containing a NUL byte gives PathType::SYSTEM_ERROR,
- * because the system would silently cut it short at that byte.
+ * @param path Path to check.
+ * @param follow_symlink If true, a symlink at the end of the path is resolved
+ * to its target.
+ * @return Type of the path, or the error that stopped the check.
  */
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 inline PathType getType(const std::string &path,
                         const bool follow_symlink = false) {
-    // The system reads the path only up to the first NUL byte
+    /* The system treats a NUL byte as the end of the path, so a path with one
+        inside is invalid */
     if (path.find('\0') != std::string::npos) {
         return PathType::SYSTEM_ERROR;
     }
 
     struct stat file_info{};
 
-    // Use stat() to follow symlinks, lstat() to check the link itself
+    // stat() follows a link at the end of the path, lstat() reads the link
     const int stat_result = follow_symlink ? ::stat(path.c_str(), &file_info)
                                            : ::lstat(path.c_str(), &file_info);
 
-    // Handle stat/lstat errors
     if (stat_result < 0) {
-        const int err = errno; // Collect stat/lstat error
+        // Collect stat/lstat error
+        const int err = errno;
         if (err == ELOOP) {
             return PathType::SYMLINK_LOOP;
         }
 
-        /* Below PATH_MAX, ENAMETOOLONG can only mean a component longer than
-            the file system allows, and no such name can exist. A longer path
-            may exist and simply cannot be resolved in one call */
+        /* Below PATH_MAX, ENAMETOOLONG means a path component is too long to
+            exist */
         const bool is_impossible_name =
             err == ENAMETOOLONG && path.size() < PATH_MAX;
 
@@ -1289,9 +1294,9 @@ inline PathType getType(const std::string &path,
             return PathType::SYSTEM_ERROR;
         }
 
-        /* If follow_symlink was true and it got ENOENT, it might be a broken
-            symlink. It is verified by checking the path again without following
-            symlinks */
+        /* With follow_symlink, ENOENT may also come from a link whose target
+            is missing. Checking the path again without following the link
+            tells the two apart */
         if (follow_symlink) {
             const PathType type = getType(path, false);
             if (type == PathType::SYMLINK) {
@@ -1307,7 +1312,7 @@ inline PathType getType(const std::string &path,
         return PathType::NOT_FOUND;
     }
 
-// Determine specific file type from the stat mode
+// S_ISLNK and S_ISSOCK came to POSIX later than the other S_IS* macros
 #ifdef S_ISLNK
     if (S_ISLNK(file_info.st_mode)) {
         return PathType::SYMLINK;
@@ -1341,17 +1346,16 @@ inline PathType getType(const std::string &path,
 #endif
 
 /**
- * @brief Checks if a given path exists on the file system.
+ * @brief Checks whether a path exists on the file system.
  *
- * @param path The file system path to check.
- * @param follow_symlink If true, the check applies to the symlink target; if
- * false, to the link itself.
- * @return true if the path exists, false if it is not found.
- * @throw std::system_error If the check itself could not be completed, with
+ * @param path Path to check.
+ * @param follow_symlink If true and the path is a link, checks whether its
+ * target exists.
+ * @return True if the path exists, false if it is not found.
+ * @throw std::system_error When the check cannot be completed. The code is
  * std::errc::permission_denied for denied access,
  * std::errc::too_many_symbolic_link_levels for a link loop and
- * std::errc::io_error for any other failure. It derives from
- * std::runtime_error. The message carries the path and the reason.
+ * std::errc::io_error for any other failure, and the message names the path.
  */
 inline bool exists(const std::string &path, const bool follow_symlink = false) {
     const PathType type = getType(path, follow_symlink);
@@ -1391,6 +1395,7 @@ inline bool exists(const std::string &path, const bool follow_symlink = false) {
 
 } // namespace ilc
 
+// The platform macros are internal, so they do not leak into the user's code
 #undef ILC_OS_WINDOWS
 #undef ILC_OS_LINUX
 
