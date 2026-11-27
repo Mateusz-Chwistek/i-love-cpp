@@ -942,10 +942,11 @@ inline void replaceAll(std::string &text, const std::string &old_substr,
  * @brief Checks whether a string is missing (null pointer) or empty.
  *
  * @param text Pointer to the string to check.
- * @return True if @p text is null or empty, otherwise false.
+ * @return True if @p text is null, empty or starts with a NUL byte, otherwise
+ * false.
  */
 inline bool isNullOrEmpty(const std::string *text) noexcept {
-    return text == nullptr || text->empty();
+    return text == nullptr || text->empty() || (*text)[0] == '\0';
 }
 
 /**
@@ -974,13 +975,19 @@ inline bool isNullOrEmpty(const char *text, std::size_t buffer_size) noexcept {
 /**
  * @brief Checks whether a string is missing (null pointer), empty or only ASCII
  *        whitespace.
- *
  * @param text Pointer to the string to check.
- * @return True if @p text is null, empty or only whitespace, otherwise false.
+ * @return True if @p text is null or every byte before the first NUL byte is
+ * ASCII whitespace, otherwise false.
  */
 inline bool isNullOrWhiteSpace(const std::string *text) noexcept {
-    return text == nullptr ||
-           std::all_of(text->begin(), text->end(),
+    if (text == nullptr) {
+        return true;
+    }
+
+    const std::string::const_iterator end =
+        std::find(text->begin(), text->end(), '\0');
+
+    return std::all_of(text->begin(), end,
                        [](char ch) { return details::isAsciiSpace(ch); });
 }
 
