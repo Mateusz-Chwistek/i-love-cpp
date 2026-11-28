@@ -41,7 +41,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <stdexcept>
 #include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -1050,18 +1049,16 @@ inline bool isNullOrWhiteSpace(const char *text) noexcept {
  * @param target String to append to.
  * @param separator Delimiter inserted between non-empty elements.
  * @param texts Text elements to join.
- * @throw std::invalid_argument When @p separator is the same object as
- * @p target, which is then left unchanged.
  */
 template <typename... Args, details::EnableIfConvertibleToString<Args...> = 0>
 inline void join(std::string &target, const std::string &separator,
                  Args... texts) {
-    if (&target == &separator) {
-        // The separator would grow with every element appended to target
-        throw std::invalid_argument(
-            "ilc::join: the separator must not be the target string itself");
-    }
-    details::joinImpl(separator, target, texts...);
+    /* Appending to target can move its buffer,
+        and an element such as target.c_str() would then
+        point at freed memory */
+    std::string appended;
+    details::joinImpl(separator, appended, texts...);
+    details::joinImplAppend(separator, target, appended);
 }
 
 /**
