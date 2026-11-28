@@ -55,3 +55,6 @@ out/
 .vs/
 .cache/
 compile_commands.json
+
+# Internal tests
+tests

@@ -82,12 +82,12 @@ int main() {
 ### General Utilities (`ilc::`) ###
 
 - `split` - Splits a string into tokens using a single-character delimiter.
-- `clamp` - Restricts a numeric value to a given inclusive range. Swapped bounds are accepted and swapped internally, **unlike `std::clamp`**, where that is undefined behaviour.
+- `clamp` - Restricts a numeric value to a given inclusive range. Bounds passed in the wrong order are accepted and swapped internally, **unlike `std::clamp`**, where that is undefined behaviour.
 - `isInRange` - Checks whether a numeric value is inside a given inclusive range.
 - `trim` - Removes `ASCII` whitespace from both ends of a string in-place.
 - `ltrim` - Removes leading `ASCII` whitespace from a string in-place.
 - `rtrim` - Removes trailing `ASCII` whitespace from a string in-place.
-- `replaceAll` - Replaces all non-overlapping occurrences of a substring in-place.
+- `replaceAll` - Replaces every non-overlapping occurrence of one substring with another, modifying the string directly.
 - `isNullOrEmpty` - Checks whether a string is null or empty. Overloads take a `const std::string *`, a `const char *`, or a `const char *` together with a buffer size for input that may not be terminated.
 - `isNullOrWhiteSpace` - Checks whether a string is null, empty or made up only of `ASCII` whitespace. Overloads take a `const std::string *`, a `const char *`, or a `const char *` together with a buffer size for input that may not be terminated.
 - `join` - Appends text elements to an existing string with a separator, skipping empty elements.
